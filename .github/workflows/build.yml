@@ -47,6 +47,12 @@ on:
                 default: ""
                 type: string
 
+            dev:
+                description: "Build coexisting dev package (com.example.piliplus.dev)"
+                required: false
+                default: false
+                type: boolean
+
 jobs:
     android:
         if: ${{ (github.event_name == 'pull_request' && github.repository == 'bggRGjQaUbCoE/PiliPlus') || github.event.inputs.build_android == 'true' }}
@@ -100,7 +106,7 @@ jobs:
 
             - name: Flutter Build Release Apk
               if: ${{ github.event_name == 'workflow_dispatch' }}
-              run: flutter build apk --release --split-per-abi --dart-define-from-file=pili_release.json --no-pub
+              run: flutter build apk --release --split-per-abi --dart-define-from-file=pili_release.json ${{ github.event.inputs.dev == 'true' && '--android-project-arg dev=1' || '' }} --no-pub
 
             - name: Flutter Build Dev Apk
               if: ${{ github.event_name == 'pull_request' }}
@@ -109,9 +115,10 @@ jobs:
 
             - name: Rename
               run: |
+                  suffix="${{ github.event.inputs.dev == 'true' && '_dev' || '' }}"
                   for file in build/app/outputs/flutter-apk/app-*-release.apk; do
                     abi=$(echo "$file" | sed -E 's|.*app-(.*)-release\.apk|\1|')
-                    mv "$file" "PiliPlus_android_${{ env.version }}_${abi}.apk"
+                    mv "$file" "PiliPlus_android_${{ env.version }}${suffix}_${abi}.apk"
                   done
               shell: bash
 
