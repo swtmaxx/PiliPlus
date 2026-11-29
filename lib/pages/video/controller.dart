@@ -108,6 +108,7 @@ class VideoDetailController extends GetxController
   @override
   late bool isFileSource;
   late bool _mediaDesc = false;
+  late bool _isLocalMediaList = false;
   late final RxList<MediaListItemModel> mediaList = <MediaListItemModel>[].obs;
   late String watchLaterTitle;
 
@@ -382,7 +383,12 @@ class VideoDetailController extends GetxController
     } else if (isPlayAll) {
       watchLaterTitle = args['favTitle'];
       _mediaDesc = args['desc'];
-      getMediaList();
+      if (args['mediaList'] case List<MediaListItemModel> list) {
+        _isLocalMediaList = true;
+        mediaList.value = list;
+      } else {
+        getMediaList();
+      }
     }
 
     tabCtr = TabController(
@@ -398,6 +404,20 @@ class VideoDetailController extends GetxController
     bool isReverse = false,
     bool isLoadPrevious = false,
   }) async {
+    if (_isLocalMediaList) {
+      if (isReverse) {
+        mediaList.value = mediaList.reversed.toList();
+        for (final item in mediaList) {
+          if (item.cid != null) {
+            try {
+              ugcIntroCtr.onChangeEpisode(item);
+            } catch (_) {}
+            break;
+          }
+        }
+      }
+      return;
+    }
     final count = args['count'];
     if (!isReverse && count != null && mediaList.length >= count) {
       return;
@@ -470,7 +490,7 @@ class VideoDetailController extends GetxController
           _mediaDesc = !_mediaDesc;
           getMediaList(isReverse: true);
         },
-        loadPrevious: args['isContinuePlaying'] == true
+        loadPrevious: !_isLocalMediaList && args['isContinuePlaying'] == true
             ? () => getMediaList(isLoadPrevious: true)
             : null,
         onDelete:
