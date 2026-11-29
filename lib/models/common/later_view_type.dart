@@ -3,12 +3,14 @@ import 'package:material_ui/material_ui.dart';
 
 enum LaterViewType {
   all(0, '全部'),
-  // toView(1, '未看'),
+  toView(1, '未看'),
   unfinished(2, '未看完'),
-  // viewed(3, '已看完'),
+  viewed(3, '已看完'),
   ;
 
   Widget get page => LaterViewChildPage(laterViewType: this);
+
+  bool get isLocalFilter => this == toView || this == viewed;
 
   final int type;
   final String title;

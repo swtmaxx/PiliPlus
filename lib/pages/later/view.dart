@@ -40,6 +40,9 @@ class _LaterPageState extends State<LaterPage>
   final _sortKey = GlobalKey();
   void listener() {
     (_sortKey.currentContext as Element?)?.markNeedsBuild();
+    if (!_tabController.indexIsChanging) {
+      currCtr().syncUpFilterOnTabActive();
+    }
   }
 
   @override
@@ -116,6 +119,7 @@ class _LaterPageState extends State<LaterPage>
                   TabBar(
                     // isScrollable: true,
                     // tabAlignment: TabAlignment.start,
+                    labelPadding: const .symmetric(horizontal: 6),
                     controller: _tabController,
                     tabs: LaterViewType.values.map((item) {
                       final count = _baseCtr.counts[item.index];

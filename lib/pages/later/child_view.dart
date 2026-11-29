@@ -6,6 +6,7 @@ import 'package:PiliPlus/models/common/video/source_type.dart';
 import 'package:PiliPlus/models_new/later/list.dart';
 import 'package:PiliPlus/pages/later/base_controller.dart';
 import 'package:PiliPlus/pages/later/controller.dart';
+import 'package:PiliPlus/pages/later/widgets/up_filter_bar.dart';
 import 'package:PiliPlus/pages/later/widgets/video_card_h_later.dart';
 import 'package:PiliPlus/utils/extension/get_ext.dart';
 import 'package:PiliPlus/utils/grid.dart';
@@ -42,23 +43,30 @@ class _LaterViewChildPageState extends State<LaterViewChildPage>
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    return refreshIndicator(
-      onRefresh: _laterController.onRefresh,
-      child: CustomScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        controller: _laterController.scrollController,
-        slivers: [
-          SliverPadding(
-            padding: EdgeInsets.only(
-              top: 7,
-              bottom: MediaQuery.viewPaddingOf(context).bottom + 85,
-            ),
-            sliver: Obx(
-              () => _buildBody(_laterController.loadingState.value),
+    return Column(
+      children: [
+        LaterUpFilterBar(controller: _laterController),
+        Expanded(
+          child: refreshIndicator(
+            onRefresh: _laterController.onRefresh,
+            child: CustomScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              controller: _laterController.scrollController,
+              slivers: [
+                SliverPadding(
+                  padding: EdgeInsets.only(
+                    top: 7,
+                    bottom: MediaQuery.viewPaddingOf(context).bottom + 85,
+                  ),
+                  sliver: Obx(
+                    () => _buildBody(_laterController.loadingState.value),
+                  ),
+                ),
+              ],
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -78,26 +86,42 @@ class _LaterViewChildPageState extends State<LaterViewChildPage>
                     index: index,
                     videoItem: videoItem,
                     ctr: _laterController,
-                    onViewLater: (cid) => PageUtils.toVideoPage(
-                      bvid: videoItem.bvid,
-                      cid: cid,
-                      cover: videoItem.pic,
-                      title: videoItem.title,
-                      dimension: videoItem.dimension,
-                      extraArguments: _baseCtr.isPlayAll.value
-                          ? {
-                              'oid': videoItem.aid,
-                              'sourceType': SourceType.watchLater,
-                              'count': _laterController
-                                  .baseCtr
-                                  .counts[LaterViewType.all.index],
-                              'favTitle': '稍后再看',
-                              'mediaId': _laterController.mid,
-                              'desc': _laterController.asc.value,
-                              'isContinuePlaying': index != 0,
-                            }
-                          : const {'viewLater': true},
-                    ),
+                    onViewLater: (cid) {
+                      final isFilteredMode = _laterController.isFilteredMode;
+                      final mediaList = isFilteredMode
+                          ? _laterController.buildFilteredMediaList(response)
+                          : null;
+                      PageUtils.toVideoPage(
+                        bvid: videoItem.bvid,
+                        cid: cid,
+                        cover: videoItem.pic,
+                        title: videoItem.title,
+                        dimension: videoItem.dimension,
+                        extraArguments: _baseCtr.isPlayAll.value
+                            ? isFilteredMode
+                                  ? {
+                                      'oid': videoItem.aid,
+                                      'sourceType': SourceType.watchLater,
+                                      'count': mediaList!.length,
+                                      'favTitle': _laterController.playAllTitle,
+                                      'mediaId': _laterController.mid,
+                                      'desc': _laterController.asc.value,
+                                      'mediaList': mediaList,
+                                    }
+                                  : {
+                                      'oid': videoItem.aid,
+                                      'sourceType': SourceType.watchLater,
+                                      'count': _laterController
+                                          .baseCtr
+                                          .counts[LaterViewType.all.index],
+                                      'favTitle': '稍后再看',
+                                      'mediaId': _laterController.mid,
+                                      'desc': _laterController.asc.value,
+                                      'isContinuePlaying': index != 0,
+                                    }
+                            : const {'viewLater': true},
+                      );
+                    },
                   );
                 },
                 itemCount: response.length,
