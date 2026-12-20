@@ -6,6 +6,7 @@ enum DynamicsTabType implements EnumWithLabel {
   pgc('番剧'),
   article('专栏'),
   up('UP'),
+  group('分组'),
   ;
 
   @override

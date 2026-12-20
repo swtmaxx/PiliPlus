@@ -4,7 +4,9 @@ import 'package:PiliPlus/http/dynamics.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models/common/dynamic/dynamics_type.dart';
 import 'package:PiliPlus/models/dynamics/up.dart';
+import 'package:PiliPlus/pages/common/common_controller.dart';
 import 'package:PiliPlus/pages/common/common_data_controller.dart';
+import 'package:PiliPlus/pages/dynamics_group/controller.dart';
 import 'package:PiliPlus/pages/dynamics_tab/controller.dart';
 import 'package:PiliPlus/services/account_service.dart';
 import 'package:PiliPlus/utils/accounts.dart';
@@ -35,11 +37,13 @@ class DynamicsController
   @override
   final AccountService accountService = Get.find<AccountService>();
 
-  DynamicsTabController? get controller {
+  CommonController? get controller {
     try {
-      return Get.find<DynamicsTabController>(
-        tag: DynamicsTabType.values[tabController.index].name,
-      );
+      final type = DynamicsTabType.values[tabController.index];
+      if (type == .group) {
+        return Get.find<DynamicsGroupController>();
+      }
+      return Get.find<DynamicsTabController>(tag: type.name);
     } catch (_) {
       return null;
     }

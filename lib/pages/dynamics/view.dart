@@ -7,6 +7,7 @@ import 'package:PiliPlus/pages/common/common_page.dart';
 import 'package:PiliPlus/pages/dynamics/controller.dart';
 import 'package:PiliPlus/pages/dynamics/widgets/up_panel.dart';
 import 'package:PiliPlus/pages/dynamics_create/view.dart';
+import 'package:PiliPlus/pages/dynamics_group/view.dart';
 import 'package:PiliPlus/pages/dynamics_tab/view.dart';
 import 'package:PiliPlus/pages/main/controller.dart';
 import 'package:PiliPlus/utils/extension/get_ext.dart';
@@ -126,7 +127,11 @@ class _DynamicsPageState extends CommonPageState<DynamicsPage>
     Widget child = tabBarView(
       controller: _dynamicsController.tabController,
       children: DynamicsTabType.values
-          .map((e) => DynamicsTabPage(dynamicsType: e))
+          .map(
+            (e) => e == .group
+                ? const DynamicsGroupPage()
+                : DynamicsTabPage(dynamicsType: e),
+          )
           .toList(),
     );
 
