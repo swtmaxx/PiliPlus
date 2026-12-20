@@ -53,6 +53,12 @@ on:
                 default: false
                 type: boolean
 
+            arm64_only:
+                description: "Build arm64-v8a only"
+                required: false
+                default: true
+                type: boolean
+
 jobs:
     android:
         if: ${{ (github.event_name == 'pull_request' && github.repository == 'bggRGjQaUbCoE/PiliPlus') || github.event.inputs.build_android == 'true' }}
@@ -106,7 +112,7 @@ jobs:
 
             - name: Flutter Build Release Apk
               if: ${{ github.event_name == 'workflow_dispatch' }}
-              run: flutter build apk --release --split-per-abi --dart-define-from-file=pili_release.json ${{ github.event.inputs.dev == 'true' && '--android-project-arg dev=1' || '' }} --no-pub
+              run: flutter build apk --release --split-per-abi --dart-define-from-file=pili_release.json ${{ github.event.inputs.arm64_only != 'false' && '--target-platform android-arm64' || '' }} ${{ github.event.inputs.dev == 'true' && '--android-project-arg dev=1' || '' }} --no-pub
 
             - name: Flutter Build Dev Apk
               if: ${{ github.event_name == 'pull_request' }}
@@ -138,6 +144,7 @@ jobs:
                   path: PiliPlus_android_*_arm64-v8a.apk
 
             - name: 上传
+              if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.arm64_only == 'false' }}
               uses: actions/upload-artifact@v7
               with:
                   archive: false
@@ -145,6 +152,7 @@ jobs:
                   path: PiliPlus_android_*_armeabi-v7a.apk
 
             - name: 上传
+              if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.arm64_only == 'false' }}
               uses: actions/upload-artifact@v7
               with:
                   archive: false
