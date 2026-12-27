@@ -5,6 +5,7 @@ import 'package:PiliPlus/models/common/dynamic/up_panel_position.dart';
 import 'package:PiliPlus/models/dynamics/up.dart';
 import 'package:PiliPlus/pages/common/common_page.dart';
 import 'package:PiliPlus/pages/dynamics/controller.dart';
+import 'package:PiliPlus/pages/dynamics/widgets/date_jump.dart';
 import 'package:PiliPlus/pages/dynamics/widgets/up_panel.dart';
 import 'package:PiliPlus/pages/dynamics_create/view.dart';
 import 'package:PiliPlus/pages/dynamics_group/view.dart';
@@ -29,6 +30,36 @@ class _DynamicsPageState extends CommonPageState<DynamicsPage>
 
   @override
   bool get wantKeepAlive => true;
+
+  Future<void> _onDateJump() async {
+    final ctr = _dynamicsController.controller;
+    if (ctr is! DynamicsDateJumpMixin) return;
+    final date = await showDynamicsDateJumpPicker(context);
+    if (date != null && mounted) {
+      await ctr.jumpToDate(context, date);
+    }
+  }
+
+  Widget _dateJumpBtn(ColorScheme colorScheme) => Container(
+    width: 34,
+    height: 34,
+    margin: const .only(right: 8),
+    child: IconButton(
+      tooltip: '跳转到指定日期',
+      style: ButtonStyle(
+        padding: const WidgetStatePropertyAll(EdgeInsets.zero),
+        backgroundColor: WidgetStatePropertyAll(
+          colorScheme.secondaryContainer,
+        ),
+      ),
+      onPressed: _onDateJump,
+      icon: Icon(
+        Icons.calendar_month_outlined,
+        size: 18,
+        color: colorScheme.onSecondaryContainer,
+      ),
+    ),
+  );
 
   Widget _createDynamicBtn(ColorScheme colorScheme, {bool isRight = true}) =>
       Container(
@@ -203,6 +234,7 @@ class _DynamicsPageState extends CommonPageState<DynamicsPage>
                 },
               ),
             ),
+            _dateJumpBtn(colorScheme),
             actions,
           ],
         ),

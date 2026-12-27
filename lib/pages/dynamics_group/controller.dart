@@ -9,6 +9,7 @@ import 'package:PiliPlus/models_new/follow/list.dart';
 import 'package:PiliPlus/pages/common/common_controller.dart';
 import 'package:PiliPlus/pages/common/common_list_controller.dart';
 import 'package:PiliPlus/pages/dynamics/controller.dart';
+import 'package:PiliPlus/pages/dynamics/widgets/date_jump.dart';
 import 'package:PiliPlus/pages/dynamics_group/model.dart';
 import 'package:PiliPlus/services/account_service.dart';
 import 'package:PiliPlus/utils/accounts.dart';
@@ -21,7 +22,7 @@ import 'package:get/get.dart';
 
 class DynamicsGroupController
     extends CommonListController<DynamicsDataModel, DynamicItemModel>
-    with AccountMixin, RefreshImplMixin {
+    with AccountMixin, RefreshImplMixin, DynamicsDateJumpMixin {
   static const int _maxScanPages = 10;
   static const int _targetMinItems = 5;
   static const int _maxMemberPages = 20;
@@ -389,6 +390,89 @@ class DynamicsGroupController
       }
     }
     isLoading = false;
+  }
+
+  @override
+  String? canStartDateJump() {
+    if (currentGroup == null) {
+      return '请先选择或创建分组';
+    }
+    return null;
+  }
+
+  @override
+  Future<int?> fetchNextPageForDateJump() async {
+    final group = currentGroup;
+    if (group == null || isEnd || isLoading) return null;
+
+    isLoading = true;
+    final gen = _loadGen;
+    try {
+      final midsRes = await _resolveGroupMids(group);
+      if (gen != _loadGen) return null;
+
+      final Set<int> targetMids;
+      if (midsRes case Success(:final response)) {
+        targetMids = response;
+      } else {
+        isEnd = true;
+        return null;
+      }
+
+      if (targetMids.isEmpty) {
+        isEnd = true;
+        hasMoreRaw.value = false;
+        return null;
+      }
+
+      final res = await DynamicsHttp.followDynamic(
+        offset: _rawOffset,
+        type: DynamicsTabType.all,
+        tempBannedList: dynamicsController.tempBannedList,
+      );
+      if (gen != _loadGen) return null;
+
+      if (res case Success(:final response)) {
+        _rawOffset = response.offset;
+        hasMoreRaw.value =
+            response.hasMore == true &&
+            _rawOffset != null &&
+            _rawOffset!.isNotEmpty;
+        isEnd = !hasMoreRaw.value;
+
+        final items = response.items;
+        if (items != null && items.isNotEmpty) {
+          final existing = loadingState.value.dataOrNull;
+          final seenIds = <dynamic>{
+            if (existing != null) ...existing.map((e) => e.idStr),
+          };
+          final matched = <DynamicItemModel>[];
+          for (final item in items) {
+            final authorMid = item.modules.moduleAuthor?.mid;
+            if (authorMid != null &&
+                targetMids.contains(authorMid) &&
+                (item.idStr == null || seenIds.add(item.idStr))) {
+              matched.add(item);
+            }
+          }
+          if (matched.isNotEmpty) {
+            if (loadingState.value case Success(:final response)) {
+              response!.addAll(matched);
+              loadingState.refresh();
+            } else {
+              loadingState.value = Success(matched);
+            }
+          }
+          return DynamicsDateJumpMixin.findOldestTs(items);
+        }
+        return null;
+      } else {
+        isEnd = true;
+        return null;
+      }
+    } finally {
+      isLoading = false;
+    }
   }
 
   @override

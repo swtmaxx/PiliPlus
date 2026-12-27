@@ -6,6 +6,7 @@ import 'package:PiliPlus/models/dynamics/result.dart';
 import 'package:PiliPlus/pages/common/common_controller.dart';
 import 'package:PiliPlus/pages/common/common_list_controller.dart';
 import 'package:PiliPlus/pages/dynamics/controller.dart';
+import 'package:PiliPlus/pages/dynamics/widgets/date_jump.dart';
 import 'package:PiliPlus/pages/main/controller.dart';
 import 'package:PiliPlus/services/account_service.dart';
 import 'package:PiliPlus/utils/extension/scroll_controller_ext.dart';
@@ -14,7 +15,7 @@ import 'package:get/get.dart';
 
 class DynamicsTabController
     extends CommonListController<DynamicsDataModel, DynamicItemModel>
-    with AccountMixin, RefreshImplMixin {
+    with AccountMixin, RefreshImplMixin, DynamicsDateJumpMixin {
   DynamicsTabController({required this.dynamicsType});
   final DynamicsTabType dynamicsType;
 
@@ -90,6 +91,19 @@ class DynamicsTabController
       item.modules.moduleFold = null;
       loadingState.refresh();
     } catch (_) {}
+  }
+
+  @override
+  Future<int?> fetchNextPageForDateJump() async {
+    if (isEnd) return null;
+    final prevOffset = offset;
+    final prevLen = loadingState.value.dataOrNull?.length ?? 0;
+    await queryData(false);
+    final list = loadingState.value.dataOrNull ?? const <DynamicItemModel>[];
+    if (offset == prevOffset && list.length == prevLen) {
+      isEnd = true;
+    }
+    return DynamicsDateJumpMixin.findOldestTs(list);
   }
 
   @override
