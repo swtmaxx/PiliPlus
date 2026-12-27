@@ -12,8 +12,11 @@ import 'package:material_ui/material_ui.dart';
 mixin DynamicsDateJumpMixin
     on CommonListController<DynamicsDataModel, DynamicItemModel> {
   static const int maxDateJumpPages = 50;
+  static const int _deepJumpSliceThreshold = 60;
 
   final RxnInt highlightedIndex = RxnInt();
+  final RxInt skippedHeadCount = 0.obs;
+  List<DynamicItemModel> _skippedHeadItems = const <DynamicItemModel>[];
   GlobalKey targetItemKey = GlobalKey();
   Timer? _highlightTimer;
 
@@ -26,6 +29,42 @@ mixin DynamicsDateJumpMixin
     if (isDateJumping) {
       _lastBuiltIndex = index;
     }
+  }
+
+  void clearSkippedHead() {
+    if (_skippedHeadItems.isNotEmpty || skippedHeadCount.value != 0) {
+      _skippedHeadItems = const <DynamicItemModel>[];
+      skippedHeadCount.value = 0;
+    }
+  }
+
+  Future<void> restoreSkippedHead() async {
+    if (_skippedHeadItems.isEmpty) {
+      skippedHeadCount.value = 0;
+      return;
+    }
+    final current = loadingState.value.dataOrNull ?? const <DynamicItemModel>[];
+    final restored = <DynamicItemModel>[..._skippedHeadItems, ...current];
+    _skippedHeadItems = const <DynamicItemModel>[];
+    skippedHeadCount.value = 0;
+    highlightedIndex.value = null;
+    loadingState.value = Success(restored);
+    await _waitNextFrame();
+    if (scrollController.hasClients) {
+      scrollController.jumpTo(0);
+    }
+  }
+
+  @override
+  Future<void> onRefresh() {
+    clearSkippedHead();
+    return super.onRefresh();
+  }
+
+  @override
+  Future<void> onReload() {
+    clearSkippedHead();
+    return super.onReload();
   }
 
   /// Optional precondition check before starting a date jump.
@@ -228,7 +267,8 @@ mixin DynamicsDateJumpMixin
 
       if (foundIndex != null) {
         final targetTs = itemPubTs(list[foundIndex]);
-        await _scrollAndHighlight(foundIndex, list.length);
+        final scrollIdx = _applyDeepJumpWindowIfNeeded(list, foundIndex);
+        await _scrollAndHighlight(scrollIdx, loadingState.value.dataOrNull?.length ?? list.length);
         if (targetTs != null) {
           final actualDate = formatTsDate(targetTs);
           if (targetTs >= targetStartTs && targetTs <= targetEndTs) {
@@ -241,12 +281,12 @@ mixin DynamicsDateJumpMixin
         }
       } else {
         final fallbackIdx = list.length - 1;
-        await _scrollAndHighlight(fallbackIdx, list.length);
-        final oldestStr = lastSeenTs != null
-            ? formatTsDate(lastSeenTs)
-            : (itemPubTs(list[fallbackIdx]) != null
-                  ? formatTsDate(itemPubTs(list[fallbackIdx])!)
-                  : '未知日期');
+        final oldestTs = lastSeenTs ?? itemPubTs(list[fallbackIdx]);
+        final scrollIdx = _applyDeepJumpWindowIfNeeded(list, fallbackIdx);
+        await _scrollAndHighlight(scrollIdx, loadingState.value.dataOrNull?.length ?? list.length);
+        final oldestStr = oldestTs != null
+            ? formatTsDate(oldestTs)
+            : '未知日期';
         if (isEnd) {
           SmartDialog.showToast('已加载全部动态，最早为 $oldestStr');
         } else {
@@ -258,6 +298,27 @@ mixin DynamicsDateJumpMixin
     } finally {
       isDateJumping = false;
     }
+  }
+
+  /// When jumping deep into a long list (especially in waterfall/masonry grid),
+  /// slicing off the top items prevents SliverMasonryGrid from synchronously
+  /// laying out hundreds of rich cards and triggering OOM/ANR crashes.
+  int _applyDeepJumpWindowIfNeeded(
+    List<DynamicItemModel> list,
+    int targetIndex,
+  ) {
+    if (targetIndex <= _deepJumpSliceThreshold) {
+      return targetIndex;
+    }
+    final sliceStart = (targetIndex - 4).clamp(0, list.length - 1);
+    if (sliceStart <= 0) return targetIndex;
+    _skippedHeadItems = [
+      ..._skippedHeadItems,
+      ...list.sublist(0, sliceStart),
+    ];
+    skippedHeadCount.value = _skippedHeadItems.length;
+    loadingState.value = Success(list.sublist(sliceStart));
+    return targetIndex - sliceStart;
   }
 
   Future<void> _waitNextFrame() {
@@ -446,6 +507,64 @@ Future<DateTime?> showDynamicsDateJumpPicker(BuildContext context) async {
     );
   }
   return null;
+}
+
+/// Compact banner shown when deep date-jump folded earlier newer dynamics.
+class DateJumpFoldedHeadBanner extends StatelessWidget {
+  const DateJumpFoldedHeadBanner({
+    super.key,
+    required this.skippedCount,
+    required this.onRestore,
+  });
+
+  final int skippedCount;
+  final VoidCallback onRestore;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = ColorScheme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+      child: Material(
+        color: colorScheme.secondaryContainer.withValues(alpha: 0.7),
+        borderRadius: const BorderRadius.all(Radius.circular(10)),
+        child: InkWell(
+          borderRadius: const BorderRadius.all(Radius.circular(10)),
+          onTap: onRestore,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.unfold_more_rounded,
+                  size: 18,
+                  color: colorScheme.onSecondaryContainer,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '已折叠上方 $skippedCount 条较新动态（防卡顿）',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: colorScheme.onSecondaryContainer,
+                    ),
+                  ),
+                ),
+                Text(
+                  '点击恢复',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: colorScheme.primary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// Wraps a dynamic card to show a brief highlight border when jumped to.
