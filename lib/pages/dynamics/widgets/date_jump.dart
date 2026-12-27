@@ -121,56 +121,62 @@ mixin DynamicsDateJumpMixin
           lastSeenTs != null ? formatTsDate(lastSeenTs) : '加载中...',
         );
         var dialogOpen = false;
+        BuildContext? dialogCtxRef;
 
         if (context.mounted) {
           dialogOpen = true;
           showDialog<void>(
             context: context,
+            useRootNavigator: true,
             barrierDismissible: false,
-            builder: (dialogCtx) => PopScope(
-              canPop: false,
-              child: AlertDialog(
-                title: Text('正在跳转到 ${formatDate(targetDate)}'),
-                content: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const LinearProgressIndicator(),
-                    const SizedBox(height: 16),
-                    ValueListenableBuilder<int>(
-                      valueListenable: progressPages,
-                      builder: (_, pages, _) =>
-                          Text('已翻阅 $pages / $maxDateJumpPages 页'),
-                    ),
-                    const SizedBox(height: 6),
-                    ValueListenableBuilder<String>(
-                      valueListenable: progressDate,
-                      builder: (_, dateStr, _) => Text(
-                        '当前已加载至：$dateStr',
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: Theme.of(dialogCtx).colorScheme.outline,
+            builder: (dialogCtx) {
+              dialogCtxRef = dialogCtx;
+              return PopScope(
+                canPop: false,
+                child: AlertDialog(
+                  title: Text('正在跳转到 ${formatDate(targetDate)}'),
+                  content: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const LinearProgressIndicator(),
+                      const SizedBox(height: 16),
+                      ValueListenableBuilder<int>(
+                        valueListenable: progressPages,
+                        builder: (_, pages, _) =>
+                            Text('已翻阅 $pages / $maxDateJumpPages 页'),
+                      ),
+                      const SizedBox(height: 6),
+                      ValueListenableBuilder<String>(
+                        valueListenable: progressDate,
+                        builder: (_, dateStr, _) => Text(
+                          '当前已加载至：$dateStr',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: Theme.of(dialogCtx).colorScheme.outline,
+                          ),
                         ),
                       ),
+                    ],
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () {
+                        cancelled = true;
+                        if (dialogOpen) {
+                          dialogOpen = false;
+                          Navigator.of(dialogCtx, rootNavigator: true).pop();
+                        }
+                      },
+                      child: const Text('取消'),
                     ),
                   ],
                 ),
-                actions: [
-                  TextButton(
-                    onPressed: () {
-                      cancelled = true;
-                      if (dialogOpen && Navigator.of(dialogCtx).canPop()) {
-                        dialogOpen = false;
-                        Navigator.of(dialogCtx).pop();
-                      }
-                    },
-                    child: const Text('取消'),
-                  ),
-                ],
-              ),
-            ),
+              );
+            },
           ).whenComplete(() {
             dialogOpen = false;
+            dialogCtxRef = null;
           });
         }
 
@@ -197,9 +203,12 @@ mixin DynamicsDateJumpMixin
             }
           }
         } finally {
-          if (dialogOpen && context.mounted && Navigator.of(context).canPop()) {
+          if (dialogOpen) {
             dialogOpen = false;
-            Navigator.of(context).pop();
+            final ctxToPop = dialogCtxRef ?? (context.mounted ? context : null);
+            if (ctxToPop != null && ctxToPop.mounted) {
+              Navigator.of(ctxToPop, rootNavigator: true).maybePop();
+            }
           }
           progressPages.dispose();
           progressDate.dispose();
@@ -251,13 +260,25 @@ mixin DynamicsDateJumpMixin
     }
   }
 
+  Future<void> _waitNextFrame() {
+    final completer = Completer<void>();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!completer.isCompleted) completer.complete();
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+    return completer.future.timeout(
+      const Duration(milliseconds: 200),
+      onTimeout: () {},
+    );
+  }
+
   Future<void> _scrollAndHighlight(int targetIndex, int totalCount) async {
     _highlightTimer?.cancel();
     targetItemKey = GlobalKey();
     highlightedIndex.value = targetIndex;
 
     // Wait for the widget tree to rebuild with the new highlight & key.
-    await WidgetsBinding.instance.endOfFrame;
+    await _waitNextFrame();
 
     if (scrollController.hasClients) {
       if (targetItemKey.currentContext != null) {
@@ -267,6 +288,27 @@ mixin DynamicsDateJumpMixin
           alignment: 0.08,
           curve: Curves.easeOutCubic,
         );
+      } else if (targetIndex >= totalCount - 1) {
+        // Fast-path when landing on the last item: jump directly to bottom
+        // instead of binary-searching across a multi-page sliver/masonry grid.
+        for (int i = 0; i < 3; i++) {
+          if (!scrollController.hasClients) break;
+          final maxExtent = scrollController.position.maxScrollExtent;
+          if ((scrollController.position.pixels - maxExtent).abs() > 1) {
+            scrollController.jumpTo(maxExtent);
+            await _waitNextFrame();
+          }
+          final ctx = targetItemKey.currentContext;
+          if (ctx != null && ctx.mounted) {
+            await Scrollable.ensureVisible(
+              ctx,
+              duration: const Duration(milliseconds: 220),
+              alignment: 0.08,
+              curve: Curves.easeOutCubic,
+            );
+            break;
+          }
+        }
       } else if (totalCount > 1) {
         double low = 0;
         double high = scrollController.position.maxScrollExtent;
@@ -280,7 +322,7 @@ mixin DynamicsDateJumpMixin
 
           _lastBuiltIndex = -1;
           scrollController.jumpTo(guess);
-          await WidgetsBinding.instance.endOfFrame;
+          await _waitNextFrame();
 
           final ctx = targetItemKey.currentContext;
           if (ctx != null && ctx.mounted) {
